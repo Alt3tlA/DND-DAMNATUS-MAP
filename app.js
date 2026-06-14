@@ -1,4 +1,4 @@
-const STORAGE_KEY = "damnatus-v21";
+const STORAGE_KEY = "damnatus-v22";
 const STATS = ["FUERZA", "DESTREZA", "RESISTENCIA", "INTELIGENCIA", "CARISMA", "VIDA", "MANÁ"];
 const CLASSES = ["Guerrero", "Caballero", "Pícaro", "Arquero", "Mago", "Sacerdote", "Invocador"];
 const LEVELS = ["I", "II", "III", "IV", "V"];
@@ -9,6 +9,16 @@ const starterPortrait =
 let state = normalizeState(loadState());
 let activeId = state.activeId;
 let saveTimer;
+let onlineSaveTimer;
+let onlineSync = {
+  app: null,
+  db: null,
+  roomRef: null,
+  roomKey: "",
+  enabled: false,
+  applyingRemote: false,
+  lastWriteId: ""
+};
 
 const els = {
   characterList: document.querySelector("#characterList"),
@@ -142,6 +152,7 @@ function defaultTable() {
     role: "dm",
     dmConfirmed: false,
     participants: [],
+    onlineStatus: "local",
     levelPermission: "locked",
     levelCap: 1,
     lastConnectionNote: "Modo local: listo para exportar/importar. La conexion online real necesita un servidor externo."
@@ -210,6 +221,7 @@ function normalizeTable(table = {}, characters = []) {
   normalized.joinTarget = normalized.joinTarget || "";
   normalized.view = ["lobby", "game"].includes(normalized.view) ? normalized.view : "lobby";
   normalized.role = ["dm", "player"].includes(normalized.role) ? normalized.role : "dm";
+  normalized.onlineStatus = ["local", "online", "offline"].includes(normalized.onlineStatus) ? normalized.onlineStatus : "local";
   normalized.dmConfirmed = Boolean(normalized.dmConfirmed);
   normalized.participants = normalizeParticipants(normalized.participants, characters);
   if (normalized.participants.some((participant) => participant.role === "dm")) {
@@ -314,6 +326,116 @@ function saveState() {
   saveTimer = setTimeout(() => {
     els.saveStatus.textContent = "Guardado";
   }, 350);
+  scheduleOnlineSave();
+}
+
+function hasFirebaseConfig() {
+  const config = window.DAMNATUS_FIREBASE_CONFIG || {};
+  return Boolean(config.apiKey && config.databaseURL && config.projectId);
+}
+
+function getRoomKey() {
+  const raw = state.table.serverId || state.table.serverName || "damnatus";
+  return slugifyRoom(raw);
+}
+
+function slugifyRoom(raw) {
+  return String(raw)
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z0-9_-]+/g, "-")
+    .replace(/^-+|-+$/g, "")
+    .slice(0, 80) || "damnatus";
+}
+
+async function loadOnlineRoom(rawTarget) {
+  if (!onlineSync.enabled || !onlineSync.db) return false;
+  const roomKey = slugifyRoom(rawTarget);
+  const snapshot = await onlineSync.db.ref(`rooms/${roomKey}`).once("value");
+  const remote = snapshot.val();
+  if (!remote?.state) return false;
+  onlineSync.applyingRemote = true;
+  state = normalizeState(remote.state);
+  state.table.joinTarget = rawTarget;
+  activeId = state.activeId || state.characters[0].id;
+  localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+  onlineSync.applyingRemote = false;
+  connectOnlineRoom(true);
+  render();
+  return true;
+}
+
+function initOnlineSync() {
+  if (!hasFirebaseConfig()) {
+    state.table.onlineStatus = "local";
+    state.table.lastConnectionNote = state.table.lastConnectionNote || "Modo local: agrega Firebase para sincronizar online.";
+    return;
+  }
+  if (!window.firebase?.initializeApp || !window.firebase?.database) {
+    state.table.onlineStatus = "offline";
+    state.table.lastConnectionNote = "Firebase no cargo. Revisa conexion a internet o los scripts de Firebase.";
+    return;
+  }
+  try {
+    onlineSync.app = window.firebase.apps?.length
+      ? window.firebase.app()
+      : window.firebase.initializeApp(window.DAMNATUS_FIREBASE_CONFIG);
+    onlineSync.db = window.firebase.database();
+    onlineSync.enabled = true;
+    connectOnlineRoom();
+  } catch (error) {
+    onlineSync.enabled = false;
+    state.table.onlineStatus = "offline";
+    state.table.lastConnectionNote = `No se pudo iniciar Firebase: ${error.message}`;
+  }
+}
+
+function connectOnlineRoom(force = false) {
+  if (!onlineSync.enabled || !onlineSync.db) return;
+  const roomKey = getRoomKey();
+  if (!force && onlineSync.roomRef && onlineSync.roomKey === roomKey) return;
+
+  if (onlineSync.roomRef) onlineSync.roomRef.off();
+  onlineSync.roomKey = roomKey;
+  onlineSync.roomRef = onlineSync.db.ref(`rooms/${roomKey}`);
+  state.table.onlineStatus = "online";
+  state.table.lastConnectionNote = `Online: sincronizando sala ${state.table.serverId || roomKey}.`;
+
+  onlineSync.roomRef.on("value", (snapshot) => {
+    const remote = snapshot.val();
+    if (!remote?.state || remote.writeId === onlineSync.lastWriteId) return;
+    onlineSync.applyingRemote = true;
+    state = normalizeState(remote.state);
+    activeId = state.activeId || state.characters[0].id;
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+    onlineSync.applyingRemote = false;
+    render();
+  });
+
+  onlineSync.roomRef.once("value").then((snapshot) => {
+    if (!snapshot.exists()) pushOnlineState();
+  });
+}
+
+function scheduleOnlineSave() {
+  if (!onlineSync.enabled || !onlineSync.roomRef || onlineSync.applyingRemote) return;
+  clearTimeout(onlineSaveTimer);
+  onlineSaveTimer = setTimeout(pushOnlineState, 500);
+}
+
+function pushOnlineState() {
+  if (!onlineSync.enabled || !onlineSync.roomRef || onlineSync.applyingRemote) return;
+  onlineSync.lastWriteId = crypto.randomUUID();
+  onlineSync.roomRef.set({
+    writeId: onlineSync.lastWriteId,
+    updatedAt: Date.now(),
+    state
+  }).catch((error) => {
+    state.table.onlineStatus = "offline";
+    state.table.lastConnectionNote = `No se pudo sincronizar online: ${error.message}`;
+    renderTableControls();
+    renderLobby();
+  });
 }
 
 function renderClassOptions() {
@@ -370,11 +492,13 @@ function renderTableControls() {
   els.serverName.value = table.serverName;
   els.serverId.value = table.serverId;
   els.joinTarget.value = table.joinTarget;
-  els.connectionStatus.textContent = table.dmConfirmed
-    ? "DM confirmado"
-    : table.joinTarget
-      ? "Vinculo guardado"
-      : "Local";
+  els.connectionStatus.textContent = table.onlineStatus === "online"
+    ? "Online"
+    : table.dmConfirmed
+      ? "DM confirmado"
+      : table.joinTarget
+        ? "Vinculo guardado"
+        : "Local";
   els.connectionHint.textContent = table.lastConnectionNote;
   renderParticipantCharacterOptions();
   renderActivePeople();
@@ -460,11 +584,17 @@ function renderLobby() {
   els.lobbyJoinTarget.value = table.joinTarget;
   renderLobbyCharacterOptions();
   renderLobbyPeople();
-  els.lobbyAddPlayerBtn.disabled = !table.dmConfirmed;
+  els.lobbyAddPlayerBtn.disabled = !table.dmConfirmed && !hasFirebaseConfig();
   els.enterGameBtn.disabled = !table.dmConfirmed;
   els.lobbyStatus.textContent = table.dmConfirmed
-    ? `Mundo "${table.serverName}" listo. PIN: ${table.serverId}.`
-    : "Primero el DM crea el mundo y confirma su rol. Despues se registran jugadores.";
+    ? `Mundo "${table.serverName}" listo. PIN: ${table.serverId}. ${getOnlineStatusLabel()}.`
+    : `Primero el DM crea el mundo y confirma su rol. ${getOnlineStatusLabel()}.`;
+}
+
+function getOnlineStatusLabel() {
+  if (state.table.onlineStatus === "online") return "Online activo";
+  if (state.table.onlineStatus === "offline") return "Online con error";
+  return hasFirebaseConfig() ? "Online pendiente" : "Modo local";
 }
 
 function renderLobbyCharacterOptions() {
@@ -547,19 +677,27 @@ function createLobbyFromDm() {
   state.table.dmConfirmed = true;
   state.table.role = "dm";
   state.table.lastConnectionNote = `${dmName} organizo el mundo "${serverName}".`;
+  connectOnlineRoom(true);
   saveState();
   render();
 }
 
-function addLobbyPlayer() {
-  if (!state.table.dmConfirmed) {
-    alert("Primero el DM debe crear el mundo.");
-    return;
-  }
+async function addLobbyPlayer() {
   const target = els.lobbyJoinTarget.value.trim();
   const name = els.lobbyPlayerName.value.trim();
   if (!target || !name) {
     alert("Escribe el PIN/nombre de partida y el nombre del jugador.");
+    return;
+  }
+  if (!state.table.dmConfirmed && onlineSync.enabled) {
+    const loaded = await loadOnlineRoom(target);
+    if (!loaded) {
+      alert("No encontre una partida online con ese PIN. Revisa el dato que te dio el DM.");
+      return;
+    }
+  }
+  if (!state.table.dmConfirmed) {
+    alert("Primero el DM debe crear el mundo.");
     return;
   }
   const validTarget = target === state.table.serverId || target.toLowerCase() === state.table.serverName.toLowerCase();
@@ -953,6 +1091,7 @@ function bindInputs() {
   els.lobbyServerId.addEventListener("input", () => {
     state.table.serverId = els.lobbyServerId.value;
     els.serverId.value = els.lobbyServerId.value;
+    connectOnlineRoom(true);
     saveState();
   });
   els.lobbyJoinTarget.addEventListener("input", () => {
@@ -1192,4 +1331,5 @@ function escapeHtml(value) {
 
 renderClassOptions();
 bindInputs();
+initOnlineSync();
 render();
