@@ -134,6 +134,80 @@ button {
   gap: 8px;
 }
 
+.participant-actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+.active-people {
+  display: grid;
+  gap: 10px;
+  border-top: 1px solid var(--line);
+  padding-top: 12px;
+}
+
+.active-people-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.active-people-heading span {
+  color: var(--muted);
+  font-size: 0.78rem;
+  text-transform: uppercase;
+}
+
+.active-people-heading strong {
+  color: var(--accent);
+}
+
+.active-people-list {
+  display: grid;
+  gap: 8px;
+}
+
+.active-person {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  padding: 10px;
+  background: #191d17;
+}
+
+.active-person.dm {
+  border-color: rgba(215, 164, 65, 0.72);
+  background: #302815;
+}
+
+.active-person strong,
+.active-person span {
+  display: block;
+}
+
+.active-person strong {
+  color: var(--text);
+  font-size: 0.9rem;
+}
+
+.active-person span {
+  color: var(--muted);
+  font-size: 0.76rem;
+}
+
+.active-dot {
+  border: 1px solid rgba(111, 176, 166, 0.55);
+  border-radius: 999px;
+  color: #a8ded6 !important;
+  flex: 0 0 auto;
+  padding: 4px 7px;
+}
+
 .table-hint {
   margin: 0;
   color: var(--muted);
@@ -600,6 +674,7 @@ details.panel > :not(summary) {
   .effect-main,
   .item-main,
   .copy-row,
+  .participant-actions,
   .dm-control-grid {
     grid-template-columns: 1fr;
   }

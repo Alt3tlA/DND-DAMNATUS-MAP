@@ -9,12 +9,19 @@ Esta version parte de la app estable anterior, pero usa una copia independiente 
 - Generar un ID aleatorio de mesa para compartir con jugadores.
 - Permitir que un jugador escriba un ID, nombre de servidor o IP especifica para conectarse.
 - Guardar el rol de sesion: DM o jugador.
+- Confirmar primero al DM de la mesa.
+- Registrar jugadores activos despues de confirmar el DM.
+- Asignar un personaje a cada persona registrada.
+- Mostrar una seccion de personas activas con el DM siempre primero.
 - Darle al DM control sobre la subida de nivel.
 - Evitar que un personaje suba muchos niveles sin aprobacion cuando otros quedan atras.
 
 ## Estado actual
 
 - La app 2.0 guarda nombre de servidor, ID de mesa, destino de conexion y rol.
+- La mesa permite confirmar un unico DM.
+- La mesa permite registrar jugadores activos y asignarles personaje.
+- La lista de personas activas ordena primero al DM y luego a los jugadores.
 - El DM puede bloquear o permitir subida de nivel.
 - El DM puede definir un nivel maximo permitido para la mesa.
 - El DM puede aprobar subida del personaje activo.

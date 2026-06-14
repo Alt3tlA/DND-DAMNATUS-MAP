@@ -51,12 +51,24 @@
             </div>
           </label>
           <label>
-            Rol
-            <select id="sessionRole">
-              <option value="dm">DM</option>
-              <option value="player">Jugador</option>
-            </select>
+            Nombre de persona
+            <input id="participantName" type="text" placeholder="Nombre del DM o jugador" />
           </label>
+          <label>
+            Personaje asignado
+            <select id="participantCharacter"></select>
+          </label>
+          <div class="participant-actions">
+            <button id="confirmDmBtn" class="small-button" type="button">Confirmar DM</button>
+            <button id="addPlayerBtn" class="small-button" type="button">Registrar jugador</button>
+          </div>
+          <div class="active-people">
+            <div class="active-people-heading">
+              <span>Personas activas</span>
+              <strong id="activePeopleCount">0</strong>
+            </div>
+            <div id="activePeopleList" class="active-people-list"></div>
+          </div>
           <p id="connectionHint" class="table-hint"></p>
         </section>
 

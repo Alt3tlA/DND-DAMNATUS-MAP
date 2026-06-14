@@ -30,7 +30,12 @@ const els = {
   serverName: document.querySelector("#serverName"),
   serverId: document.querySelector("#serverId"),
   joinTarget: document.querySelector("#joinTarget"),
-  sessionRole: document.querySelector("#sessionRole"),
+  participantName: document.querySelector("#participantName"),
+  participantCharacter: document.querySelector("#participantCharacter"),
+  confirmDmBtn: document.querySelector("#confirmDmBtn"),
+  addPlayerBtn: document.querySelector("#addPlayerBtn"),
+  activePeopleCount: document.querySelector("#activePeopleCount"),
+  activePeopleList: document.querySelector("#activePeopleList"),
   connectionStatus: document.querySelector("#connectionStatus"),
   connectionHint: document.querySelector("#connectionHint"),
   levelPermission: document.querySelector("#levelPermission"),
@@ -114,6 +119,8 @@ function defaultTable() {
     serverId: createServerId(),
     joinTarget: "",
     role: "dm",
+    dmConfirmed: false,
+    participants: [],
     levelPermission: "locked",
     levelCap: 1,
     lastConnectionNote: "Modo local: listo para exportar/importar. La conexion online real necesita un servidor externo."
@@ -181,10 +188,40 @@ function normalizeTable(table = {}, characters = []) {
   normalized.serverId = normalized.serverId || createServerId();
   normalized.joinTarget = normalized.joinTarget || "";
   normalized.role = ["dm", "player"].includes(normalized.role) ? normalized.role : "dm";
+  normalized.dmConfirmed = Boolean(normalized.dmConfirmed);
+  normalized.participants = normalizeParticipants(normalized.participants, characters);
+  if (normalized.participants.some((participant) => participant.role === "dm")) {
+    normalized.dmConfirmed = true;
+  }
   normalized.levelPermission = ["locked", "open"].includes(normalized.levelPermission) ? normalized.levelPermission : "locked";
   normalized.levelCap = Math.max(1, Number(normalized.levelCap || maxLevel));
   normalized.lastConnectionNote = normalized.lastConnectionNote || "Modo local: listo para exportar/importar. La conexion online real necesita un servidor externo.";
   return normalized;
+}
+
+function normalizeParticipants(participants = [], characters = []) {
+  const characterIds = new Set(characters.map((character) => character.id));
+  const clean = Array.isArray(participants) ? participants : [];
+  const normalized = clean.map((participant, index) => ({
+    id: participant.id || crypto.randomUUID(),
+    name: participant.name || `Persona ${index + 1}`,
+    role: participant.role === "dm" ? "dm" : "player",
+    characterId: characterIds.has(participant.characterId) ? participant.characterId : "",
+    active: participant.active !== false,
+    confirmed: participant.confirmed !== false
+  }));
+  const firstDm = normalized.find((participant) => participant.role === "dm");
+  normalized.forEach((participant) => {
+    if (participant.role === "dm" && participant !== firstDm) participant.role = "player";
+  });
+  return sortParticipants(normalized);
+}
+
+function sortParticipants(participants) {
+  return [...participants].sort((a, b) => {
+    if (a.role === b.role) return 0;
+    return a.role === "dm" ? -1 : 1;
+  });
 }
 
 function normalizeStats(stats = {}) {
@@ -290,7 +327,7 @@ function renderTrackers() {
 }
 
 function isDm() {
-  return state.table.role === "dm";
+  return state.table.dmConfirmed && state.table.role === "dm";
 }
 
 function canEditLevel() {
@@ -302,13 +339,21 @@ function renderTableControls() {
   const character = currentCharacter();
   const dmMode = isDm();
   const levelOpen = table.levelPermission === "open";
+  const dmParticipant = table.participants.find((participant) => participant.role === "dm");
 
   els.serverName.value = table.serverName;
   els.serverId.value = table.serverId;
   els.joinTarget.value = table.joinTarget;
-  els.sessionRole.value = table.role;
-  els.connectionStatus.textContent = table.joinTarget ? "Vinculo guardado" : "Local";
+  els.connectionStatus.textContent = table.dmConfirmed
+    ? "DM confirmado"
+    : table.joinTarget
+      ? "Vinculo guardado"
+      : "Local";
   els.connectionHint.textContent = table.lastConnectionNote;
+  renderParticipantCharacterOptions();
+  renderActivePeople();
+  els.confirmDmBtn.disabled = table.dmConfirmed;
+  els.addPlayerBtn.disabled = !table.dmConfirmed;
 
   els.levelPermission.value = table.levelPermission;
   els.levelPermission.disabled = !dmMode;
@@ -322,10 +367,103 @@ function renderTableControls() {
   els.approveActiveLevelBtn.disabled = !dmMode;
   els.syncPartyLevelBtn.disabled = !dmMode;
   els.dmControlHint.textContent = dmMode
-    ? `DM activo: ${character.name} puede llegar hasta nivel ${table.levelCap}.`
+    ? `DM activo: ${dmParticipant?.name || "sin nombre"} controla la mesa. ${character.name} puede llegar hasta nivel ${table.levelCap}.`
     : levelOpen
       ? `Jugador: el DM abrio la subida hasta nivel ${table.levelCap}.`
-      : `Jugador: la subida de nivel esta bloqueada por el DM.`;
+      : table.dmConfirmed
+        ? `Jugador: la subida de nivel esta bloqueada por el DM.`
+        : `Primero confirma quien sera el DM de esta mesa.`;
+}
+
+function renderParticipantCharacterOptions() {
+  const currentValue = els.participantCharacter.value;
+  els.participantCharacter.innerHTML = "";
+
+  const noCharacter = document.createElement("option");
+  noCharacter.value = "";
+  noCharacter.textContent = "Sin personaje";
+  els.participantCharacter.append(noCharacter);
+
+  state.characters.forEach((character) => {
+    const option = document.createElement("option");
+    option.value = character.id;
+    option.textContent = `${character.name} - ${character.className} nivel ${character.level}`;
+    els.participantCharacter.append(option);
+  });
+
+  if ([...els.participantCharacter.options].some((option) => option.value === currentValue)) {
+    els.participantCharacter.value = currentValue;
+  } else {
+    els.participantCharacter.value = "";
+  }
+}
+
+function renderActivePeople() {
+  const participants = sortParticipants(state.table.participants);
+  state.table.participants = participants;
+  els.activePeopleCount.textContent = participants.length;
+  els.activePeopleList.innerHTML = "";
+
+  if (!participants.length) {
+    const empty = document.createElement("p");
+    empty.className = "table-hint";
+    empty.textContent = "Sin DM confirmado. El primero en registrarse debe ser el DM.";
+    els.activePeopleList.append(empty);
+    return;
+  }
+
+  participants.forEach((participant) => {
+    const character = state.characters.find((item) => item.id === participant.characterId);
+    const row = document.createElement("article");
+    row.className = `active-person ${participant.role}`;
+    row.innerHTML = `
+      <div>
+        <strong>${escapeHtml(participant.name)}</strong>
+        <span>${participant.role === "dm" ? "DM" : "Jugador"} · ${character ? escapeHtml(character.name) : "Sin personaje"}</span>
+      </div>
+      <span class="active-dot">${participant.active ? "Activo" : "Ausente"}</span>
+    `;
+    els.activePeopleList.append(row);
+  });
+}
+
+function addParticipant(role) {
+  const name = els.participantName.value.trim();
+  if (!name) {
+    alert("Escribe el nombre de la persona antes de registrarla.");
+    return;
+  }
+  if (role === "dm" && state.table.dmConfirmed) {
+    alert("Esta mesa ya tiene DM confirmado.");
+    return;
+  }
+  if (role === "player" && !state.table.dmConfirmed) {
+    alert("Primero debe confirmarse el DM.");
+    return;
+  }
+
+  const participant = {
+    id: crypto.randomUUID(),
+    name,
+    role,
+    characterId: els.participantCharacter.value,
+    active: true,
+    confirmed: true
+  };
+
+  if (role === "dm") {
+    state.table.participants = [participant, ...state.table.participants.filter((item) => item.role !== "dm")];
+    state.table.dmConfirmed = true;
+    state.table.role = "dm";
+    state.table.lastConnectionNote = `${name} fue confirmado como DM. Ahora pueden registrarse jugadores.`;
+  } else {
+    state.table.participants.push(participant);
+    state.table.lastConnectionNote = `${name} fue registrado como jugador activo.`;
+  }
+
+  els.participantName.value = "";
+  saveState();
+  render();
 }
 
 function setLevelPermission(value) {
@@ -608,11 +746,13 @@ function bindInputs() {
     currentCharacter().name = els.characterName.value;
     saveState();
     renderCharacterList();
+    renderTableControls();
   });
   els.characterClass.addEventListener("change", () => {
     currentCharacter().className = els.characterClass.value;
     saveState();
     renderCharacterList();
+    renderTableControls();
   });
   els.characterLevel.addEventListener("input", () => {
     if (!canEditLevel()) {
@@ -626,6 +766,7 @@ function bindInputs() {
     els.characterLevel.value = cappedLevel;
     saveState();
     renderCharacterList();
+    renderTableControls();
   });
   els.difficulty.addEventListener("change", () => {
     currentCharacter().difficulty = els.difficulty.value;
@@ -647,11 +788,8 @@ function bindInputs() {
     state.table.serverName = els.serverName.value;
     saveState();
   });
-  els.sessionRole.addEventListener("change", () => {
-    state.table.role = els.sessionRole.value;
-    saveState();
-    render();
-  });
+  els.confirmDmBtn.addEventListener("click", () => addParticipant("dm"));
+  els.addPlayerBtn.addEventListener("click", () => addParticipant("player"));
   els.levelPermission.addEventListener("change", () => setLevelPermission(els.levelPermission.value));
   els.globalLevelPermission.addEventListener("change", () => setLevelPermission(els.globalLevelPermission.value));
   els.partyLevelCap.addEventListener("input", () => {
@@ -708,6 +846,9 @@ function bindInputs() {
     const character = currentCharacter();
     if (!confirm(`¿Eliminar el personaje "${character.name}"?`)) return;
     state.characters = state.characters.filter((item) => item.id !== character.id);
+    state.table.participants.forEach((participant) => {
+      if (participant.characterId === character.id) participant.characterId = "";
+    });
     activeId = state.characters[0].id;
     saveState();
     render();
