@@ -4,10 +4,80 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>DAMNATUS 2.0</title>
-    <link rel="stylesheet" href="./styles.css?v=20" />
+    <link rel="stylesheet" href="./styles.css?v=21" />
   </head>
   <body>
-    <div class="app-shell">
+    <section id="lobbyView" class="lobby-view" aria-label="Lobby de partida">
+      <div class="lobby-shell">
+        <div class="lobby-header">
+          <span class="brand-mark">DAMNATUS</span>
+          <div>
+            <h1>Lobby de partida</h1>
+            <p>Crea el mundo, confirma al DM, registra jugadores y entra a la partida.</p>
+          </div>
+        </div>
+
+        <div class="lobby-grid">
+          <section class="lobby-panel">
+            <div class="panel-title">
+              <h2>Crear mundo</h2>
+              <span>Solo DM</span>
+            </div>
+            <label>
+              Nombre del mundo o partida
+              <input id="lobbyServerName" type="text" placeholder="Ej: La Cripta de Alt3tlA" />
+            </label>
+            <label>
+              PIN privado
+              <div class="copy-row">
+                <input id="lobbyServerId" type="text" />
+                <button id="generatePinBtn" class="icon-button" type="button" aria-label="Generar PIN">#</button>
+              </div>
+            </label>
+            <label>
+              Nombre del DM
+              <input id="lobbyDmName" type="text" placeholder="Quien organiza la mesa" />
+            </label>
+            <button id="createLobbyBtn" class="small-button primary-button" type="button">Crear y confirmar DM</button>
+          </section>
+
+          <section class="lobby-panel">
+            <div class="panel-title">
+              <h2>Entrar como jugador</h2>
+              <span>Lobby</span>
+            </div>
+            <label>
+              Nombre o PIN de la partida
+              <input id="lobbyJoinTarget" type="text" placeholder="Pide este dato al DM" />
+            </label>
+            <label>
+              Nombre del jugador
+              <input id="lobbyPlayerName" type="text" placeholder="Tu nombre en mesa" />
+            </label>
+            <label>
+              Personaje
+              <select id="lobbyPlayerCharacter"></select>
+            </label>
+            <button id="lobbyAddPlayerBtn" class="small-button" type="button">Unirse al lobby</button>
+          </section>
+
+          <section class="lobby-panel lobby-wide">
+            <div class="panel-title">
+              <h2>Personas activas</h2>
+              <span id="lobbyPeopleCount">0</span>
+            </div>
+            <div id="lobbyPeopleList" class="lobby-people-list"></div>
+            <div class="lobby-actions">
+              <button id="enterGameBtn" class="small-button primary-button" type="button">Entrar a partida</button>
+              <button id="resetLobbyBtn" class="danger-button" type="button">Reiniciar lobby</button>
+            </div>
+            <p id="lobbyStatus" class="table-hint"></p>
+          </section>
+        </div>
+      </div>
+    </section>
+
+    <div id="gameView" class="app-shell">
       <aside class="sidebar">
         <div class="brand">
           <span class="brand-mark">DAMNATUS</span>
@@ -18,6 +88,7 @@
         </div>
 
         <div class="party-tools">
+          <button id="backToLobbyBtn" class="ghost-button" type="button">Volver al lobby</button>
           <button id="addCharacterBtn" class="ghost-button" type="button">Agregar personaje</button>
           <button id="newCampaignBtn" class="ghost-button" type="button">Nueva campaña</button>
           <button id="exportBtn" class="ghost-button" type="button">Exportar</button>
@@ -275,6 +346,6 @@
       </article>
     </template>
 
-    <script src="./app.js?v=20"></script>
+    <script src="./app.js?v=21"></script>
   </body>
 </html>

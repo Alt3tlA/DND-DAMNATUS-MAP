@@ -1,4 +1,4 @@
-const STORAGE_KEY = "damnatus-v20";
+const STORAGE_KEY = "damnatus-v21";
 const STATS = ["FUERZA", "DESTREZA", "RESISTENCIA", "INTELIGENCIA", "CARISMA", "VIDA", "MANÁ"];
 const CLASSES = ["Guerrero", "Caballero", "Pícaro", "Arquero", "Mago", "Sacerdote", "Invocador"];
 const LEVELS = ["I", "II", "III", "IV", "V"];
@@ -50,6 +50,26 @@ const els = {
   summonTemplate: document.querySelector("#summonTemplate")
 };
 
+Object.assign(els, {
+  lobbyView: document.querySelector("#lobbyView"),
+  gameView: document.querySelector("#gameView"),
+  lobbyServerName: document.querySelector("#lobbyServerName"),
+  lobbyServerId: document.querySelector("#lobbyServerId"),
+  lobbyDmName: document.querySelector("#lobbyDmName"),
+  lobbyJoinTarget: document.querySelector("#lobbyJoinTarget"),
+  lobbyPlayerName: document.querySelector("#lobbyPlayerName"),
+  lobbyPlayerCharacter: document.querySelector("#lobbyPlayerCharacter"),
+  lobbyPeopleCount: document.querySelector("#lobbyPeopleCount"),
+  lobbyPeopleList: document.querySelector("#lobbyPeopleList"),
+  lobbyStatus: document.querySelector("#lobbyStatus"),
+  createLobbyBtn: document.querySelector("#createLobbyBtn"),
+  generatePinBtn: document.querySelector("#generatePinBtn"),
+  lobbyAddPlayerBtn: document.querySelector("#lobbyAddPlayerBtn"),
+  enterGameBtn: document.querySelector("#enterGameBtn"),
+  resetLobbyBtn: document.querySelector("#resetLobbyBtn"),
+  backToLobbyBtn: document.querySelector("#backToLobbyBtn")
+});
+
 function emptyBonuses() {
   return Object.fromEntries(STATS.map((stat) => [stat, 0]));
 }
@@ -95,7 +115,7 @@ function defaultCharacter(index = 0) {
     round: 0,
     dungeon: 0,
     portrait: starterPortrait,
-    stats: Object.fromEntries(STATS.map((stat) => [stat, 8])),
+    stats: Object.fromEntries(STATS.map((stat) => [stat, 0])),
     personalSkills: Array.from({ length: 10 }, (_, skillIndex) => defaultEffect(skillIndex, "Habilidad")),
     uniqueSkills: Array.from({ length: 3 }, (_, skillIndex) => defaultEffect(skillIndex, "Única")),
     items: [defaultItem(0)],
@@ -118,6 +138,7 @@ function defaultTable() {
     serverName: "Mesa DAMNATUS",
     serverId: createServerId(),
     joinTarget: "",
+    view: "lobby",
     role: "dm",
     dmConfirmed: false,
     participants: [],
@@ -187,6 +208,7 @@ function normalizeTable(table = {}, characters = []) {
   normalized.serverName = normalized.serverName || "Mesa DAMNATUS";
   normalized.serverId = normalized.serverId || createServerId();
   normalized.joinTarget = normalized.joinTarget || "";
+  normalized.view = ["lobby", "game"].includes(normalized.view) ? normalized.view : "lobby";
   normalized.role = ["dm", "player"].includes(normalized.role) ? normalized.role : "dm";
   normalized.dmConfirmed = Boolean(normalized.dmConfirmed);
   normalized.participants = normalizeParticipants(normalized.participants, characters);
@@ -334,6 +356,10 @@ function canEditLevel() {
   return isDm() || state.table.levelPermission === "open";
 }
 
+function canEditStats() {
+  return isDm() || state.table.levelPermission === "open";
+}
+
 function renderTableControls() {
   const table = state.table;
   const character = currentCharacter();
@@ -419,12 +445,141 @@ function renderActivePeople() {
     row.innerHTML = `
       <div>
         <strong>${escapeHtml(participant.name)}</strong>
-        <span>${participant.role === "dm" ? "DM" : "Jugador"} · ${character ? escapeHtml(character.name) : "Sin personaje"}</span>
+        <span>${participant.role === "dm" ? "DM" : "Jugador"} · ${character ? `${escapeHtml(character.name)} · Nivel ${character.level}` : "Sin personaje"}</span>
       </div>
       <span class="active-dot">${participant.active ? "Activo" : "Ausente"}</span>
     `;
     els.activePeopleList.append(row);
   });
+}
+
+function renderLobby() {
+  const table = state.table;
+  els.lobbyServerName.value = table.serverName;
+  els.lobbyServerId.value = table.serverId;
+  els.lobbyJoinTarget.value = table.joinTarget;
+  renderLobbyCharacterOptions();
+  renderLobbyPeople();
+  els.lobbyAddPlayerBtn.disabled = !table.dmConfirmed;
+  els.enterGameBtn.disabled = !table.dmConfirmed;
+  els.lobbyStatus.textContent = table.dmConfirmed
+    ? `Mundo "${table.serverName}" listo. PIN: ${table.serverId}.`
+    : "Primero el DM crea el mundo y confirma su rol. Despues se registran jugadores.";
+}
+
+function renderLobbyCharacterOptions() {
+  const currentValue = els.lobbyPlayerCharacter.value;
+  els.lobbyPlayerCharacter.innerHTML = "";
+  const noCharacter = document.createElement("option");
+  noCharacter.value = "";
+  noCharacter.textContent = "Sin personaje";
+  els.lobbyPlayerCharacter.append(noCharacter);
+
+  state.characters.forEach((character) => {
+    const option = document.createElement("option");
+    option.value = character.id;
+    option.textContent = `${character.name} - ${character.className} nivel ${character.level}`;
+    els.lobbyPlayerCharacter.append(option);
+  });
+
+  if ([...els.lobbyPlayerCharacter.options].some((option) => option.value === currentValue)) {
+    els.lobbyPlayerCharacter.value = currentValue;
+  }
+}
+
+function renderLobbyPeople() {
+  const participants = sortParticipants(state.table.participants);
+  els.lobbyPeopleCount.textContent = participants.length;
+  els.lobbyPeopleList.innerHTML = "";
+
+  if (!participants.length) {
+    const empty = document.createElement("p");
+    empty.className = "table-hint";
+    empty.textContent = "Aun no hay personas activas. El primer registro debe ser el DM.";
+    els.lobbyPeopleList.append(empty);
+    return;
+  }
+
+  participants.forEach((participant) => {
+    const character = state.characters.find((item) => item.id === participant.characterId);
+    const card = document.createElement("article");
+    card.className = `lobby-person ${participant.role}`;
+    card.innerHTML = `
+      <div>
+        <strong>${escapeHtml(participant.name)}</strong>
+        <span>${participant.role === "dm" ? "DM" : "Jugador"}</span>
+      </div>
+      <div>
+        <strong>${character ? escapeHtml(character.name) : "Sin personaje"}</strong>
+        <span>${character ? `Nivel ${character.level}` : "Pendiente"}</span>
+      </div>
+      <span class="active-dot">${participant.active ? "Activo" : "Ausente"}</span>
+    `;
+    els.lobbyPeopleList.append(card);
+  });
+}
+
+function setView(view) {
+  state.table.view = view;
+  saveState();
+  render();
+}
+
+function createLobbyFromDm() {
+  const dmName = els.lobbyDmName.value.trim();
+  const serverName = els.lobbyServerName.value.trim();
+  const serverId = els.lobbyServerId.value.trim();
+  if (!serverName || !serverId || !dmName) {
+    alert("Completa nombre de mundo, PIN y nombre del DM.");
+    return;
+  }
+  state.table.serverName = serverName;
+  state.table.serverId = serverId;
+  state.table.joinTarget = serverId;
+  state.table.participants = [{
+    id: crypto.randomUUID(),
+    name: dmName,
+    role: "dm",
+    characterId: "",
+    active: true,
+    confirmed: true
+  }];
+  state.table.dmConfirmed = true;
+  state.table.role = "dm";
+  state.table.lastConnectionNote = `${dmName} organizo el mundo "${serverName}".`;
+  saveState();
+  render();
+}
+
+function addLobbyPlayer() {
+  if (!state.table.dmConfirmed) {
+    alert("Primero el DM debe crear el mundo.");
+    return;
+  }
+  const target = els.lobbyJoinTarget.value.trim();
+  const name = els.lobbyPlayerName.value.trim();
+  if (!target || !name) {
+    alert("Escribe el PIN/nombre de partida y el nombre del jugador.");
+    return;
+  }
+  const validTarget = target === state.table.serverId || target.toLowerCase() === state.table.serverName.toLowerCase();
+  if (!validTarget) {
+    alert("Ese PIN o nombre de partida no coincide con el mundo creado por el DM.");
+    return;
+  }
+  state.table.joinTarget = target;
+  state.table.participants.push({
+    id: crypto.randomUUID(),
+    name,
+    role: "player",
+    characterId: els.lobbyPlayerCharacter.value,
+    active: true,
+    confirmed: true
+  });
+  state.table.lastConnectionNote = `${name} entro al lobby como jugador.`;
+  els.lobbyPlayerName.value = "";
+  saveState();
+  render();
 }
 
 function addParticipant(role) {
@@ -490,6 +645,7 @@ function raiseCharacterLevel(character) {
 
 function renderStats(character) {
   const bonuses = getTotalBonuses(character);
+  const statsEditable = canEditStats();
   els.statsGrid.innerHTML = "";
   STATS.forEach((stat) => {
     const baseValue = Number(character.stats[stat] || 0);
@@ -510,19 +666,35 @@ function renderStats(character) {
       </div>
     `;
     const [down, input, up] = card.querySelectorAll("button, input");
+    down.disabled = !statsEditable;
+    input.disabled = !statsEditable;
+    up.disabled = !statsEditable;
     down.addEventListener("click", () => {
+      if (!canEditStats()) {
+        alert("El DM todavia no habilito cambios de estadisticas.");
+        return;
+      }
       input.value = Number(input.value || 0) - 1;
       character.stats[stat] = Number(input.value);
       saveState();
       renderStats(character);
     });
     up.addEventListener("click", () => {
+      if (!canEditStats()) {
+        alert("El DM todavia no habilito cambios de estadisticas.");
+        return;
+      }
       input.value = Number(input.value || 0) + 1;
       character.stats[stat] = Number(input.value);
       saveState();
       renderStats(character);
     });
     input.addEventListener("input", () => {
+      if (!canEditStats()) {
+        input.value = character.stats[stat];
+        alert("El DM todavia no habilito cambios de estadisticas.");
+        return;
+      }
       const currentBase = Number(input.value || 0);
       character.stats[stat] = currentBase;
       card.querySelector(".stat-label strong").textContent = currentBase + bonusValue;
@@ -724,6 +896,10 @@ function useEffect(effect) {
 function render() {
   const character = currentCharacter();
   activeId = character.id;
+  document.body.dataset.view = state.table.view;
+  els.lobbyView.hidden = state.table.view !== "lobby";
+  els.gameView.hidden = state.table.view !== "game";
+  renderLobby();
 
   renderTrackers();
   renderCharacterList();
@@ -742,6 +918,47 @@ function render() {
 }
 
 function bindInputs() {
+  els.generatePinBtn.addEventListener("click", () => {
+    els.lobbyServerId.value = createServerId();
+  });
+  els.createLobbyBtn.addEventListener("click", createLobbyFromDm);
+  els.lobbyAddPlayerBtn.addEventListener("click", addLobbyPlayer);
+  els.enterGameBtn.addEventListener("click", () => {
+    if (!state.table.dmConfirmed) {
+      alert("Primero confirma al DM en el lobby.");
+      return;
+    }
+    setView("game");
+  });
+  els.backToLobbyBtn.addEventListener("click", () => setView("lobby"));
+  els.resetLobbyBtn.addEventListener("click", () => {
+    if (!confirm("¿Reiniciar solo el lobby? Los personajes y la campaña se conservan.")) return;
+    const currentTable = state.table;
+    state.table = {
+      ...defaultTable(),
+      serverName: currentTable.serverName,
+      serverId: createServerId(),
+      levelPermission: currentTable.levelPermission,
+      levelCap: currentTable.levelCap,
+      view: "lobby"
+    };
+    saveState();
+    render();
+  });
+  els.lobbyServerName.addEventListener("input", () => {
+    state.table.serverName = els.lobbyServerName.value;
+    els.serverName.value = els.lobbyServerName.value;
+    saveState();
+  });
+  els.lobbyServerId.addEventListener("input", () => {
+    state.table.serverId = els.lobbyServerId.value;
+    els.serverId.value = els.lobbyServerId.value;
+    saveState();
+  });
+  els.lobbyJoinTarget.addEventListener("input", () => {
+    state.table.joinTarget = els.lobbyJoinTarget.value;
+    saveState();
+  });
   els.characterName.addEventListener("input", () => {
     currentCharacter().name = els.characterName.value;
     saveState();
