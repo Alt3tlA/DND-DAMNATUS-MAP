@@ -1,0 +1,268 @@
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>DAMNATUS 2.0</title>
+    <link rel="stylesheet" href="./styles.css?v=20" />
+  </head>
+  <body>
+    <div class="app-shell">
+      <aside class="sidebar">
+        <div class="brand">
+          <span class="brand-mark">DAMNATUS</span>
+          <div>
+            <h1>DAMNATUS 2.0</h1>
+            <p>Mesa persistente y control del DM</p>
+          </div>
+        </div>
+
+        <div class="party-tools">
+          <button id="addCharacterBtn" class="ghost-button" type="button">Agregar personaje</button>
+          <button id="newCampaignBtn" class="ghost-button" type="button">Nueva campaña</button>
+          <button id="exportBtn" class="ghost-button" type="button">Exportar</button>
+          <label class="ghost-button file-button">
+            Importar
+            <input id="importInput" type="file" accept="application/json" />
+          </label>
+        </div>
+
+        <section class="table-card" aria-label="Mesa DAMNATUS 2.0">
+          <div class="table-card-heading">
+            <span>Mesa 2.0</span>
+            <strong id="connectionStatus">Local</strong>
+          </div>
+          <label>
+            Nombre del servidor
+            <input id="serverName" type="text" placeholder="Ej: La Cripta de Alt3tlA" />
+          </label>
+          <label>
+            ID de mesa
+            <div class="copy-row">
+              <input id="serverId" type="text" readonly />
+              <button id="copyServerIdBtn" class="icon-button" type="button" aria-label="Copiar ID">#</button>
+            </div>
+          </label>
+          <label>
+            Conectarse por ID/IP
+            <div class="copy-row">
+              <input id="joinTarget" type="text" placeholder="Nombre, ID o IP del DM" />
+              <button id="joinServerBtn" class="icon-button" type="button" aria-label="Guardar conexion">+</button>
+            </div>
+          </label>
+          <label>
+            Rol
+            <select id="sessionRole">
+              <option value="dm">DM</option>
+              <option value="player">Jugador</option>
+            </select>
+          </label>
+          <p id="connectionHint" class="table-hint"></p>
+        </section>
+
+        <nav id="characterList" class="character-list" aria-label="Personajes"></nav>
+      </aside>
+
+      <main class="main-panel">
+        <section class="hero-panel">
+          <div class="portrait-wrap">
+            <img id="portraitPreview" alt="Retrato del personaje" />
+            <label class="portrait-upload">
+              Cambiar foto
+              <input id="portraitInput" type="file" accept="image/*" />
+            </label>
+          </div>
+
+          <div class="identity-grid">
+            <label>
+              Nombre
+              <input id="characterName" type="text" />
+            </label>
+            <label>
+              Clase
+              <select id="characterClass"></select>
+            </label>
+            <label>
+              Nivel
+              <input id="characterLevel" type="number" min="1" max="99" />
+            </label>
+            <label>
+              Permiso de nivel
+              <select id="levelPermission">
+                <option value="locked">Bloqueado por DM</option>
+                <option value="open">Subida permitida</option>
+              </select>
+            </label>
+            <label>
+              Dificultad
+              <select id="difficulty">
+                <option value="normal">Normal</option>
+                <option value="heroica">Heroica</option>
+                <option value="pesadilla">Pesadilla</option>
+              </select>
+            </label>
+            <button id="levelUpBtn" class="small-button" type="button">Subir nivel aprobado</button>
+            <button id="deleteCharacterBtn" class="danger-button" type="button">Eliminar personaje</button>
+          </div>
+        </section>
+
+        <section class="content-grid">
+          <details class="panel stats-panel" open>
+            <summary class="panel-heading">
+              <h2>Estadísticas</h2>
+              <span id="saveStatus">Guardado</span>
+            </summary>
+            <div id="statsGrid" class="stats-grid"></div>
+          </details>
+
+          <details class="panel tracker-panel" open>
+            <summary class="panel-heading">
+              <h2>Partida</h2>
+              <span>Rondas y mazmorras</span>
+            </summary>
+            <div class="tracker-grid">
+              <div class="tracker-card">
+                <span>Ronda</span>
+                <strong id="roundCounter">0</strong>
+              </div>
+              <div class="tracker-card">
+                <span>Mazmorra</span>
+                <strong id="dungeonCounter">0</strong>
+              </div>
+            </div>
+            <div class="section-actions split-actions">
+              <button id="endTurnBtn" class="small-button" type="button">Finalizar turno</button>
+              <button id="endDungeonBtn" class="danger-button" type="button">Finalizar mazmorra</button>
+            </div>
+          </details>
+
+          <details class="panel dm-panel" open>
+            <summary class="panel-heading">
+              <h2>Control DM</h2>
+              <span>Niveles y conexion</span>
+            </summary>
+            <div class="dm-control-grid">
+              <label>
+                Nivel maximo permitido
+                <input id="partyLevelCap" type="number" min="1" max="99" />
+              </label>
+              <label>
+                Subida global
+                <select id="globalLevelPermission">
+                  <option value="locked">Bloqueada</option>
+                  <option value="open">Permitida</option>
+                </select>
+              </label>
+            </div>
+            <div class="section-actions split-actions">
+              <button id="approveActiveLevelBtn" class="small-button" type="button">Aprobar activo</button>
+              <button id="syncPartyLevelBtn" class="small-button" type="button">Igualar al maximo</button>
+            </div>
+            <p id="dmControlHint" class="table-hint"></p>
+          </details>
+
+          <details class="panel notes-panel">
+            <summary class="panel-heading">
+              <h2>Notas de campaña</h2>
+              <span>Desplegar</span>
+            </summary>
+            <textarea id="campaignNotes" rows="8" placeholder="Eventos, decisiones, deudas, aliados, enemigos..."></textarea>
+          </details>
+
+          <details class="panel wide" open>
+            <summary class="panel-heading">
+              <h2>Habilidades del personaje</h2>
+              <span>Bonos y enfriamiento</span>
+            </summary>
+            <div class="section-actions">
+              <button id="addPersonalSkill" class="small-button" type="button">Agregar</button>
+            </div>
+            <div id="personalSkills" class="list-editor"></div>
+          </details>
+
+          <details class="panel wide">
+            <summary class="panel-heading">
+              <h2>Habilidades únicas</h2>
+              <span>Bonos y enfriamiento</span>
+            </summary>
+            <div class="section-actions">
+              <button id="addUniqueSkill" class="small-button" type="button">Agregar</button>
+            </div>
+            <div id="uniqueSkills" class="list-editor"></div>
+          </details>
+
+          <details class="panel wide">
+            <summary class="panel-heading">
+              <h2>Objetos</h2>
+              <span>Bonos de estadísticas</span>
+            </summary>
+            <div class="section-actions">
+              <button id="addItem" class="small-button" type="button">Agregar</button>
+            </div>
+            <div id="itemsList" class="list-editor"></div>
+          </details>
+
+          <details class="panel wide">
+            <summary class="panel-heading">
+              <h2>Invocados</h2>
+              <span>Criaturas y estadísticas</span>
+            </summary>
+            <div class="section-actions">
+              <button id="addSummon" class="small-button" type="button">Agregar invocado</button>
+            </div>
+            <div id="summonsList" class="list-editor"></div>
+          </details>
+        </section>
+      </main>
+    </div>
+
+    <template id="effectTemplate">
+      <article class="effect-row">
+        <div class="effect-main">
+          <input class="effect-title" type="text" placeholder="Nombre" />
+          <select class="effect-level" aria-label="Nivel">
+            <option value="I">I</option>
+            <option value="II">II</option>
+            <option value="III">III</option>
+            <option value="IV">IV</option>
+            <option value="V">V</option>
+          </select>
+          <select class="cooldown-type" aria-label="Tipo de enfriamiento">
+            <option value="none">Sin enfriamiento</option>
+            <option value="rounds">Por rondas</option>
+            <option value="dungeon">Por mazmorra</option>
+          </select>
+          <input class="cooldown-rounds" type="number" min="1" placeholder="Rondas" />
+          <button class="use-effect small-button" type="button">Usar</button>
+          <button class="icon-button delete-effect" type="button" aria-label="Eliminar">×</button>
+        </div>
+        <textarea class="effect-desc" rows="2" placeholder="Efecto, costo, alcance, requisitos o características"></textarea>
+        <div class="cooldown-status"></div>
+        <div class="bonus-grid"></div>
+      </article>
+    </template>
+
+    <template id="itemTemplate">
+      <article class="effect-row">
+        <div class="item-main">
+          <input class="item-title" type="text" placeholder="Nombre del objeto" />
+          <button class="icon-button delete-item" type="button" aria-label="Eliminar">×</button>
+        </div>
+        <textarea class="item-desc" rows="2" placeholder="Descripción o uso del objeto"></textarea>
+        <div class="bonus-grid"></div>
+      </article>
+    </template>
+
+    <template id="summonTemplate">
+      <article class="summon-row">
+        <div class="item-main">
+          <input class="summon-name" type="text" placeholder="Nombre del invocado" />
+          <button class="icon-button delete-summon" type="button" aria-label="Eliminar">×</button>
+        </div>
+        <div class="summon-stats-grid"></div>
+      </article>
+    </template>
+
+    <script src="./app.js?v=20"></script>
+  </body>
+</html>
